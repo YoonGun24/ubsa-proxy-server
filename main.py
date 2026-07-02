@@ -4,7 +4,6 @@ import requests
 
 app = FastAPI()
 
-# 🚨 중요: 플렉스 스튜디오 웹 브라우저가 블락당하지 않도록 CORS 전면 개방!
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -13,19 +12,33 @@ app.add_middleware(
 )
 
 @app.get("/api/drug")
-def get_drug_info(itemName: str):
-    # 에이스의 진짜 인증키 고정!
-    encoded_key = "af558f53874b071b7d7e415a10dbe787ddbd5d7b96d94dd03de1aab2de107ba4"
+def get_drug_info(itemName: str = None):
+    # 1. 플렉스 스튜디오가 보낸 검색어가 뭔지 Render 로그에 강제로 인쇄하기!
+    print(f"🚨 [플렉스 스튜디오가 보낸 진짜 값]: {itemName}")
     
-    # 정부 API 실제 주소
+    if not itemName:
+        return {"error": "검색어가 안 들어왔어, 에이스! 주소 조립이 꼬인 게 확실해! ㅋㅋㅋ"}
+
+    encoded_key = "af558f53874b071b7d7e415a10dbe787ddbd5d7b96d94dd03de1aab2de107ba4"
     url = "https://apis.data.go.kr/1471000/DrbEasyDrugInfoService/getDrbEasyDrugList"
     
-    # 파이썬 requests 라이브러리로 정부 서버 직접 타격 (방화벽 하이패스 ㅋㅋㅋ)
     params = {
-        "serviceKey": encoded_key,
+        "serviceKey": requests.utils.unquote(encoded_key), # 인증키 디코딩 안전장치
         "itemName": itemName,
         "type": "json"
     }
     
     response = requests.get(url, params=params)
-    return response.json()
+    
+    # 2. 식약처에서 받아온 진짜 가공 전 텍스트 로그에 찍기
+    print(f"📡 [식약처 응답 앞부분]: {response.text[:200]}")
+    
+    # 🚨 [핵심 안전장치] 식약처가 XML 에러를 뱉어도 파이썬이 500으로 안 터지게 방어!
+    try:
+        return response.json()
+    except Exception as e:
+        return {
+            "status": "fail",
+            "message": "식약처 서버가 JSON이 아니라 XML 에러를 뱉었어! 플렉스 스튜디오가 주소를 꼬아서 보낸 거야!",
+            "raw_response": response.text
+        }
